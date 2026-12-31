@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Memory Game</title>
+<meta name="claude:search" content="A word memory game. Several identical face-down cards are shown. You open each card once to see its hidden word, then the cards are turned over again and you click each card and type the word you remember. A tick or cross shows whether you were right. You can change the number of cards. Ocean-blue rounded design; also called a memory test or recall game.">
+<style>
+  :root { --bg1:#c9f0ff; --bg2:#d6e8ff; --bg3:#c9fff4; --main:#0e7490; --soft:#e0f7fa; --accent:#14b8a6; --accent-dark:#0d8074; --card:#1e6a91; --navy:#0b3b57; }
+  * { box-sizing: border-box; }
+  body { font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; background: linear-gradient(135deg, var(--bg1), var(--bg2) 50%, var(--bg3)); display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; padding: 12px; }
+  .panel { background: #fff; padding: 30px 32px; border-radius: 36px; box-shadow: 0 10px 30px rgba(0,0,0,.12); text-align: center; max-width: 620px; }
+  h3 { margin: 0 0 12px; color: var(--main); font-size: 22px; }
+  button { font-family: inherit; font-size: 22px; font-weight: bold; padding: 12px 40px; margin-top: 22px; border: 0; border-radius: 999px; background: var(--accent); color: #fff; cursor: pointer; box-shadow: 0 5px 0 var(--accent-dark); touch-action: manipulation; }
+  button:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--accent-dark); }
+  .step { margin: 0 8px; padding: 0; width: 52px; height: 52px; font-size: 30px; line-height: 1; background: var(--soft); color: var(--main); box-shadow: 0 4px 0 #b5dbe4; }
+  .lbl { color: var(--main); font-size: 22px; font-weight: bold; margin: 22px 0 10px; }
+  .num { display: inline-block; min-width: 56px; font-size: 44px; font-weight: 900; color: var(--main); vertical-align: middle; }
+  #count { display: inline-block; min-width: 56px; font-size: 44px; font-weight: 900; color: var(--main); vertical-align: middle; }
+  #menu-link { position: fixed; top: 12px; right: 16px; font-size: 14px; color: var(--main); background: none; margin: 0; padding: 4px; box-shadow: none; }
+  .modes label { display: inline-block; margin: 4px 4px; font-size: 19px; font-weight: bold; cursor: pointer; padding: 8px 18px; border-radius: 999px; background: var(--soft); color: var(--main); }
+  .modes label:has(input:checked) { background: var(--main); color: #fff; }
+  .modes input { display: none; }
+  details { margin-top: 20px; text-align: left; }
+  summary { cursor: pointer; color: var(--main); font-weight: bold; font-size: 18px; text-align: center; }
+  details p { color: #5b7c8a; font-size: 14px; margin: 10px 0 4px; }
+  textarea { width: 100%; font-family: inherit; font-size: 16px; padding: 8px 10px; border: 2px solid #b5dbe4; border-radius: 12px; resize: vertical; color: var(--navy); }
+  .linkbtn { font-size: 14px; padding: 2px 6px; margin: 6px 0 0; background: none; color: var(--main); box-shadow: none; text-decoration: underline; }
+  #warn { color: #dc2626; font-size: 15px; margin-top: 12px; }
+  #game { width: min(100%, 620px); }
+  #hint { color: #5b7c8a; font-size: 17px; margin: 0 0 18px; min-height: 22px; }
+  #cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; }
+
+  /* cards */
+  .slot { width: 92px; height: 124px; perspective: 700px; cursor: pointer; touch-action: manipulation; }
+  .inner { position: relative; width: 100%; height: 100%; transition: transform .45s; transform-style: preserve-3d; }
+  .slot.open .inner { transform: rotateY(180deg); }
+  .face { position: absolute; inset: 0; border-radius: 16px; display: flex; flex-direction: column; justify-content: center; align-items: center; backface-visibility: hidden; -webkit-backface-visibility: hidden; overflow: hidden; }
+  .front { background: var(--card); color: #fff; font-size: 40px; font-weight: 900; box-shadow: 0 5px 0 var(--navy); border: 3px solid var(--navy); }
+  .front .typed { font-size: 19px; word-break: break-word; padding: 0 4px; text-align: center; }
+  .back span, .back { text-align: center; padding: 0 3px; word-break: break-word; }
+  .back { background: #fff; color: var(--navy); font-size: 21px; font-weight: 900; transform: rotateY(180deg); border: 4px solid var(--navy); }
+  .back.good { border-color: var(--accent); }
+  .back.bad { border-color: #dc2626; }
+  .back svg { width: 38px; height: 38px; margin-bottom: 6px; }
+  .slot.changed .front { background: #f59e0b; border-color: #92400e; box-shadow: 0 5px 0 #92400e; }
+  .slot.changed.seen .front { box-shadow: none; }
+  .slot.locked { cursor: default; }
+  .slot.seen { cursor: default; }
+  .slot.seen .front { opacity: .3; box-shadow: none; }
+  .slot.sel .front { outline: 4px solid #5eead4; outline-offset: 3px; }
+  .slot.done { cursor: default; }
+
+  /* invisible input that opens the phone keyboard */
+  #native { position: fixed; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; font-size: 16px; border: 0; padding: 0; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+
+<!-- Settings screen -->
+<div class="panel" id="setup" style="min-width:300px">
+  <h3>Number of cards</h3>
+  <div>
+    <button class="step" id="minus" aria-label="Fewer cards">&minus;</button>
+    <span id="count">5</span>
+    <button class="step" id="plus" aria-label="More cards">+</button>
+  </div>
+  <div class="lbl">Cards that change before you guess</div>
+  <div>
+    <button class="step" id="cminus" aria-label="Fewer changed cards">&minus;</button>
+    <span class="num" id="ccount">2</span>
+    <button class="step" id="cplus" aria-label="More changed cards">+</button>
+  </div>
+  <div id="change-mode">
+    <div class="lbl">Changed cards get</div>
+    <div class="modes">
+      <label><input type="radio" name="cmode" value="swap" checked> Words from the cards</label>
+      <label><input type="radio" name="cmode" value="new"> Brand new words</label>
+    </div>
+  </div>
+
+  <div class="lbl">Play with</div>
+  <div class="modes">
+    <label><input type="radio" name="mode" value="names"> Names</label>
+    <label><input type="radio" name="mode" value="nouns"> Nouns</label>
+    <label><input type="radio" name="mode" value="both" checked> Both</label>
+  </div>
+
+  <details id="editor">
+    <summary>✎ Edit the words</summary>
+    <p>Change the list to use your own words, or add more to it. Separate words with commas or new lines.</p>
+    <b>Nouns</b>
+    <textarea id="txt-nouns" rows="4"></textarea>
+    <b>Names</b>
+    <textarea id="txt-names" rows="4"></textarea>
+    <div style="text-align:center"><button class="linkbtn" id="reset-words">Reset to the original words</button></div>
+  </details>
+
+  <div id="warn"></div>
+  <button id="start">Start</button>
+</div>
+
+<!-- Game screen -->
+<button id="menu-link" class="hidden">⚙ Settings</button>
+<div class="panel hidden" id="game">
+  <div id="hint"></div>
+  <div id="cards"></div>
+  <button id="again" class="hidden">Play again</button>
+</div>
+
+<input id="native" type="text" inputmode="text" enterkeyhint="done" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Type the word">
+
+<script>
+  const DEFAULT_NOUNS = ['apple', 'river', 'cloud', 'table', 'tiger', 'chair', 'music', 'green', 'stone', 'bread', 'light', 'ocean', 'piano', 'candle', 'window', 'garden', 'pencil', 'rocket', 'button', 'planet', 'orange', 'silver', 'camera', 'forest', 'mirror', 'basket', 'spoon', 'wheel', 'flame', 'grape', 'sugar', 'tower', 'whale', 'clock', 'shoe', 'bridge', 'lemon', 'sheep', 'heart', 'glass', 'house', 'smile', 'train', 'wind', 'honey', 'paper', 'storm', 'beach', 'toast', 'eagle', 'bottle', 'pillow', 'island', 'jungle', 'magnet', 'needle', 'ticket', 'lion', 'zebra', 'panda', 'camel', 'horse', 'rabbit', 'monkey', 'donkey', 'turkey', 'parrot', 'falcon', 'dolphin', 'penguin', 'giraffe', 'elephant', 'kangaroo', 'squirrel', 'hedgehog', 'leopard', 'cheetah', 'gorilla', 'buffalo', 'octopus', 'lobster', 'oyster', 'turtle', 'spider', 'beetle', 'ladybug', 'dragonfly', 'butterfly', 'mosquito', 'crocodile', 'ostrich', 'peacock', 'pigeon', 'sparrow', 'swan', 'duck', 'goose', 'chicken', 'rooster', 'cow', 'goat', 'lamb', 'fox', 'wolf', 'bear', 'deer', 'moose', 'otter', 'seal', 'shark', 'salmon', 'trout', 'crab', 'shrimp', 'snail', 'worm', 'frog', 'toad', 'lizard', 'snake', 'cobra', 'rhino', 'hippo', 'walrus', 'panther', 'jaguar', 'lynx', 'owl', 'crow', 'raven', 'hawk', 'pizza', 'burger', 'sandwich', 'noodle', 'pasta', 'rice', 'soup', 'salad', 'cheese', 'butter', 'cream', 'yogurt', 'egg', 'bacon', 'sausage', 'steak', 'cookie', 'cake', 'pie', 'donut', 'muffin', 'cupcake', 'chocolate', 'candy', 'popcorn', 'pretzel', 'cracker', 'waffle', 'pancake', 'cereal', 'jam', 'syrup', 'pepper', 'salt', 'vinegar', 'mustard', 'ketchup', 'olive', 'pickle', 'onion', 'garlic', 'carrot', 'potato', 'tomato', 'cucumber', 'lettuce', 'spinach', 'broccoli', 'cabbage', 'pumpkin', 'corn', 'pea', 'bean', 'lentil', 'mushroom', 'peach', 'plum', 'cherry', 'berry', 'mango', 'melon', 'banana', 'pear', 'apricot', 'coconut', 'pineapple', 'papaya', 'fig', 'date', 'raisin', 'almond', 'walnut', 'peanut', 'cashew', 'pistachio', 'hazelnut', 'coffee', 'tea', 'juice', 'milk', 'water', 'soda', 'lemonade', 'smoothie', 'cocoa', 'kitchen', 'bedroom', 'bathroom', 'hallway', 'garage', 'balcony', 'ceiling', 'floor', 'wall', 'roof', 'door', 'gate', 'fence', 'stairs', 'elevator', 'carpet', 'curtain', 'blanket', 'sofa', 'couch', 'bed', 'desk', 'shelf', 'drawer', 'cupboard', 'lamp', 'lantern', 'vase', 'frame', 'towel', 'soap', 'sponge', 'bucket', 'broom', 'jar', 'bowl', 'plate', 'fork', 'knife', 'cup', 'mug', 'kettle', 'teapot', 'pan', 'oven', 'fridge', 'toaster', 'blender', 'key', 'lock', 'coin', 'wallet', 'purse', 'bag', 'backpack', 'suitcase', 'umbrella', 'glasses', 'watch', 'ring', 'necklace', 'bracelet', 'crown', 'helmet', 'hat', 'cap', 'scarf', 'glove', 'sock', 'boot', 'sandal', 'jacket', 'coat', 'shirt', 'dress', 'skirt', 'trousers', 'pocket', 'zipper', 'ribbon', 'thread', 'scissors', 'ruler', 'pen', 'marker', 'crayon', 'eraser', 'notebook', 'book', 'letter', 'stamp', 'envelope', 'map', 'globe', 'compass', 'telescope', 'binoculars', 'battery', 'bulb', 'wire', 'rope', 'chain', 'hammer', 'wrench', 'screw', 'nail', 'ladder', 'shovel', 'axe', 'saw', 'drill', 'brush', 'paint', 'canvas', 'phone', 'laptop', 'tablet', 'keyboard', 'mouse', 'screen', 'speaker', 'headphone', 'microphone', 'radio', 'television', 'remote', 'printer', 'router', 'cable', 'charger', 'robot', 'satellite', 'drone', 'engine', 'motor', 'car', 'bus', 'truck', 'taxi', 'bicycle', 'scooter', 'motorcycle', 'tram', 'subway', 'airplane', 'helicopter', 'balloon', 'boat', 'ship', 'ferry', 'yacht', 'canoe', 'submarine', 'anchor', 'harbor', 'airport', 'station', 'tunnel', 'highway', 'road', 'street', 'traffic', 'mountain', 'valley', 'canyon', 'desert', 'shore', 'lake', 'pond', 'stream', 'waterfall', 'glacier', 'volcano', 'cave', 'cliff', 'hill', 'field', 'meadow', 'orchard', 'rainbow', 'thunder', 'lightning', 'snow', 'rain', 'fog', 'breeze', 'sunrise', 'sunset', 'moon', 'star', 'comet', 'galaxy', 'sky', 'ice', 'frost', 'flower', 'tulip', 'daisy', 'orchid', 'cactus', 'palm', 'pine', 'oak', 'maple', 'bamboo', 'leaf', 'branch', 'root', 'seed', 'grass', 'moss', 'hand', 'finger', 'thumb', 'arm', 'elbow', 'shoulder', 'knee', 'ankle', 'foot', 'toe', 'leg', 'head', 'face', 'eye', 'ear', 'nose', 'mouth', 'tongue', 'tooth', 'chin', 'cheek', 'neck', 'back', 'chest', 'brain', 'bone', 'skin', 'hair', 'beard', 'school', 'library', 'museum', 'theater', 'cinema', 'stadium', 'hospital', 'pharmacy', 'bakery', 'market', 'bank', 'hotel', 'restaurant', 'cafe', 'castle', 'palace', 'temple', 'mosque', 'church', 'lighthouse', 'farm', 'factory', 'office', 'village', 'city', 'town', 'park', 'zoo', 'aquarium', 'circus', 'playground', 'teacher', 'student', 'lesson', 'homework', 'exam', 'test', 'grade', 'board', 'chalk', 'math', 'science', 'history', 'poem', 'story', 'song', 'dance', 'drawing', 'sketch', 'football', 'soccer', 'tennis', 'cricket', 'hockey', 'rugby', 'golf', 'boxing', 'karate', 'yoga', 'swimming', 'running', 'jumping', 'racket', 'goal', 'medal', 'trophy', 'whistle', 'referee', 'guitar', 'violin', 'drum', 'trumpet', 'flute', 'harp', 'cello', 'saxophone', 'melody', 'rhythm', 'concert', 'orchestra', 'choir', 'morning', 'evening', 'night', 'midnight', 'noon', 'week', 'month', 'year', 'season', 'summer', 'winter', 'autumn', 'spring', 'holiday', 'birthday', 'weekend', 'doctor', 'nurse', 'farmer', 'baker', 'pilot', 'sailor', 'soldier', 'driver', 'chef', 'waiter', 'painter', 'singer', 'dancer', 'writer', 'artist', 'actor', 'judge', 'lawyer', 'engineer', 'scientist', 'astronaut', 'detective', 'king', 'queen', 'prince', 'princess', 'knight', 'wizard', 'pirate', 'giant', 'dragon', 'fairy', 'dream', 'secret', 'mystery', 'treasure', 'puzzle', 'riddle', 'idea', 'memory', 'wish', 'gift', 'prize', 'game', 'party', 'picnic', 'adventure', 'journey', 'voyage', 'gold', 'copper', 'iron', 'steel', 'brass', 'wood', 'plastic', 'rubber', 'leather', 'cotton', 'silk', 'wool', 'sand', 'clay', 'brick', 'marble', 'diamond', 'emerald', 'pearl', 'crystal', 'purple', 'yellow', 'brown', 'pink', 'crimson', 'scarlet', 'turquoise', 'ivory'];
+  const DEFAULT_NAMES = ['omar', 'sara', 'liam', 'noah', 'lina', 'zaid', 'maya', 'adam', 'leila', 'yusuf', 'emma', 'jack', 'nora', 'ryan', 'hana', 'mia', 'ben', 'zoe', 'sami', 'layla', 'karim', 'tariq', 'dina', 'ethan', 'lucas', 'chloe', 'owen', 'rania', 'jacob', 'amira', 'hugo', 'nadia', 'felix', 'sofia', 'oscar', 'julia', 'peter', 'aisha', 'daniel', 'ahmed', 'ali', 'hassan', 'hussein', 'ibrahim', 'ismail', 'khalid', 'mahmoud', 'mohammed', 'mustafa', 'nasser', 'rashid', 'salem', 'saeed', 'samir', 'sultan', 'tamer', 'walid', 'yasser', 'youssef', 'faisal', 'fahad', 'hamza', 'bilal', 'imran', 'jamal', 'kamal', 'majid', 'nabil', 'osama', 'rami', 'sadiq', 'talal', 'wael', 'zayed', 'abdullah', 'idris', 'fatima', 'mariam', 'khadija', 'zainab', 'salma', 'yasmin', 'noor', 'huda', 'rana', 'reem', 'sarah', 'laila', 'amal', 'dalia', 'farah', 'ghada', 'hala', 'iman', 'jana', 'lamia', 'maha', 'nada', 'rasha', 'samira', 'shams', 'soha', 'suha', 'wafa', 'zahra', 'aya', 'lamar', 'rawan', 'joud', 'dana', 'james', 'john', 'robert', 'michael', 'william', 'david', 'richard', 'thomas', 'charles', 'joseph', 'henry', 'george', 'edward', 'arthur', 'harry', 'oliver', 'leo', 'max', 'jake', 'sam', 'tom', 'tim', 'luke', 'mark', 'paul', 'simon', 'kevin', 'brian', 'eric', 'frank', 'gary', 'nathan', 'isaac', 'elijah', 'caleb', 'andrew', 'anthony', 'martin', 'steven', 'mary', 'patricia', 'jennifer', 'linda', 'elizabeth', 'susan', 'jessica', 'karen', 'nancy', 'lisa', 'betty', 'helen', 'sandra', 'donna', 'carol', 'ruth', 'sharon', 'laura', 'amy', 'emily', 'olivia', 'grace', 'lily', 'ella', 'ruby', 'alice', 'anna', 'clara', 'rose', 'violet', 'hazel', 'stella', 'lucy', 'isla', 'ivy', 'carlos', 'diego', 'miguel', 'pablo', 'juan', 'luis', 'jose', 'mateo', 'santiago', 'marco', 'luca', 'matteo', 'paolo', 'pierre', 'jean', 'louis', 'antoine', 'henri', 'hans', 'karl', 'otto', 'lars', 'sven', 'erik', 'ivan', 'boris', 'dmitri', 'nikolai', 'yuri', 'alexei', 'akira', 'hiro', 'kenji', 'yuki', 'sakura', 'mei', 'chen', 'wei', 'li', 'jun', 'ravi', 'arjun', 'rohan', 'vikram', 'anil', 'sunil', 'priya', 'anita', 'sunita', 'deepa', 'kavya', 'meera', 'nisha', 'pooja', 'amara', 'kofi', 'kwame', 'zuri', 'imani', 'jabari', 'nia', 'sade', 'thabo', 'lerato'];
+
+  const TICK = '<svg viewBox="0 0 84 84"><path d="M8 42 L16 36 L32 46 L74 6 L44 66 L34 66 Z" fill="#1e6a91" stroke="#0b3b57" stroke-width="4" stroke-linejoin="round"/></svg>';
+  const CROSS = '<svg viewBox="0 0 84 84"><path transform="translate(42 42) rotate(45)" d="M-9 -28 H9 V-9 H28 V9 H9 V28 H-9 V9 H-28 V-9 H-9 Z" fill="#1e6a91" stroke="#0b3b57" stroke-width="4" stroke-linejoin="round"/></svg>';
+
+  const setupEl = document.getElementById('setup');
+  const gameEl = document.getElementById('game');
+  const menuBtn = document.getElementById('menu-link');
+  const cardsEl = document.getElementById('cards');
+  const hintEl = document.getElementById('hint');
+  const againBtn = document.getElementById('again');
+  const countEl = document.getElementById('count');
+  const nat = document.getElementById('native');
+
+  const ccountEl = document.getElementById('ccount');
+  const changeModeEl = document.getElementById('change-mode');
+  let n = 5, changeN = 2;
+  let words = [], slots = [], phase = 'off', openIdx = -1, seen = new Set(), lookTarget = new Set(), changed = new Set(), answered = new Set(), drafts = [], sel = -1;
+
+  // Cards that change: any number from 0 (none) up to the number of cards
+  const setChange = v => { changeN = Math.max(0, Math.min(v, n)); ccountEl.textContent = changeN; changeModeEl.classList.toggle('hidden', changeN === 0); };
+  const setCount = v => { n = Math.max(2, Math.min(12, v)); countEl.textContent = n; setChange(changeN); };
+  document.getElementById('minus').addEventListener('click', () => setCount(n - 1));
+  document.getElementById('plus').addEventListener('click', () => setCount(n + 1));
+  document.getElementById('cminus').addEventListener('click', () => setChange(changeN - 1));
+  document.getElementById('cplus').addEventListener('click', () => setChange(changeN + 1));
+
+  const cap = w => w[0].toUpperCase() + w.slice(1);
+  // ---- word lists (editable, remembered on this device when possible) ----
+  const LETTERS = /[^\p{L}\s'’-]/gu;                     // any letter in any language, space, apostrophe, hyphen
+  const norm = w => w.toLowerCase().replace(/\s+/g, ' ').trim();
+  const parse = t => [...new Set(t.split(/[,;\n]+/).map(w => norm(w.replace(LETTERS, ''))).filter(w => w && w.length <= 16))];
+  const txtNouns = document.getElementById('txt-nouns');
+  const txtNames = document.getElementById('txt-names');
+  const warnEl = document.getElementById('warn');
+  const fill = () => { txtNouns.value = nounList.join(', '); txtNames.value = nameList.map(cap).join(', '); };
+  let nounList = DEFAULT_NOUNS.slice(), nameList = DEFAULT_NAMES.slice();
+  try {
+    const saved = JSON.parse(localStorage.getItem('memory-words') || 'null');
+    if (saved && Array.isArray(saved.nouns) && Array.isArray(saved.names)) { nounList = saved.nouns; nameList = saved.names; }
+  } catch (e) {}
+  const save = () => { try { localStorage.setItem('memory-words', JSON.stringify({ nouns: nounList, names: nameList })); } catch (e) {} };
+  txtNouns.addEventListener('input', () => { nounList = parse(txtNouns.value); save(); });
+  txtNames.addEventListener('input', () => { nameList = parse(txtNames.value); save(); });
+  document.getElementById('reset-words').addEventListener('click', () => { nounList = DEFAULT_NOUNS.slice(); nameList = DEFAULT_NAMES.slice(); fill(); save(); });
+  const pool = () => {
+    const mode = document.querySelector('input[name=mode]:checked').value;
+    const a = mode === 'names' ? nameList : mode === 'nouns' ? nounList : nameList.concat(nounList);
+    return [...new Set(a)];
+  };
+
+  function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+  function startRound() {
+    words = shuffle(pool()).slice(0, n);
+    phase = 'study'; openIdx = -1; seen = new Set(); lookTarget = new Set(words.map((_, i) => i)); changed = new Set(); answered = new Set(); drafts = words.map(() => ''); sel = -1;
+    nat.value = ''; nat.blur();
+    againBtn.classList.add('hidden');
+    hintEl.textContent = 'Tap a card to see its word. Tap it again to close it. You only get one look!';
+    cardsEl.innerHTML = '';
+    slots = words.map((w, i) => {
+      const s = document.createElement('div');
+      s.className = 'slot';
+      s.innerHTML = '<div class="inner"><div class="face front"><span class="q">?</span></div><div class="face back"></div></div>';
+      s.addEventListener('click', () => clickCard(i));
+      cardsEl.appendChild(s);
+      return s;
+    });
+  }
+
+  const front = i => slots[i].querySelector('.front');
+  const back = i => slots[i].querySelector('.back');
+
+  function closeCard(i) {
+    slots[i].classList.remove('open');
+    slots[i].classList.add('seen');
+    seen.add(i);
+    if (openIdx === i) openIdx = -1;
+  }
+
+  function clickCard(i) {
+    if (phase === 'study' || phase === 'change') {
+      if (!lookTarget.has(i) || seen.has(i)) return;
+      if (openIdx === i) {                       // close the card you are looking at
+        closeCard(i);
+        if (seen.size === lookTarget.size) setTimeout(lookDone, 700);
+        return;
+      }
+      if (openIdx !== -1) closeCard(openIdx);    // opening another one closes the previous
+      back(i).className = 'face back';
+      back(i).style.fontSize = '';
+      back(i).textContent = cap(words[i]);
+      fit(back(i), words[i], 21, 16, 13);
+      slots[i].classList.add('open');
+      openIdx = i;
+    } else if (phase === 'recall') {
+      if (answered.has(i)) return;
+      select(i);
+    }
+  }
+
+  // Every card has had its one look
+  function lookDone() {
+    if (seen.size !== lookTarget.size) return;
+    if (phase === 'study' && changeN > 0) beginChange();
+    else beginRecall();
+  }
+
+  // A few cards change colour and get new words; you get one look at each changed card
+  function beginChange() {
+    phase = 'change';
+    const how = document.querySelector('input[name=cmode]:checked').value;
+    const idx = shuffle(words.map((_, i) => i)).slice(0, changeN);
+    if (how === 'new') {
+      // brand new words that are not on any card right now
+      const fresh = shuffle(pool().filter(w => !words.includes(w)));
+      idx.forEach((i, j) => { words[i] = fresh[j]; });
+    } else if (idx.length > 1) {
+      // changed cards pass their words round, so every changed card holds a different word from the table
+      const old = idx.map(i => words[i]);
+      idx.forEach((i, j) => { words[i] = old[(j + 1) % idx.length]; });
+    } else {
+      // a single changed card copies the word of another card
+      const i = idx[0];
+      const others = words.map((_, k) => k).filter(k => k !== i);
+      words[i] = words[others[Math.floor(Math.random() * others.length)]];
+    }
+    changed = new Set(idx);
+    lookTarget = new Set(idx);
+    seen = new Set();
+    openIdx = -1;
+    slots.forEach((s, i) => {
+      s.classList.remove('seen');
+      s.classList.toggle('changed', changed.has(i));
+      s.classList.toggle('locked', !changed.has(i));
+    });
+    const k = changeN;
+    hintEl.textContent = (k === 1 ? '1 card changed colour' : k + ' cards changed colour') +
+      (how === 'new' ? (k === 1 ? ' and got a new word. ' : ' and got new words. ') : (k === 1 ? ' and took another card\'s word. ' : ' and swapped words. ')) +
+      (k === 1 ? 'Tap the orange card to see its new word. One look only!' : 'Tap each orange card to see its new word. One look only!');
+  }
+
+  function beginRecall() {
+    if (phase !== 'study' && phase !== 'change') return;
+    phase = 'recall';
+    slots.forEach(s => s.classList.remove('seen', 'locked'));
+    hintEl.textContent = 'Tap a card, type its word, then press Enter.' + (changed.size ? ' Orange cards hold their new words.' : '');
+    sel = -1;
+  }
+
+  function select(i) {
+    sel = i;
+    slots.forEach((s, k) => s.classList.toggle('sel', k === i));
+    nat.value = drafts[i];
+    nat.focus();
+  }
+
+  const fit = (el, w, big, mid, small) => { el.style.fontSize = (w.length > 11 ? small : w.length > 8 ? mid : big) + 'px'; };
+  function drawFront(i) {
+    front(i).innerHTML = drafts[i] ? '<span class="typed"></span>' : '<span class="q">?</span>';
+    if (drafts[i]) { const t = front(i).querySelector('.typed'); t.textContent = drafts[i]; fit(t, drafts[i], 19, 15, 12); }
+  }
+
+  nat.addEventListener('input', () => {
+    if (phase !== 'recall' || sel < 0) { nat.value = ''; return; }
+    drafts[sel] = nat.value.replace(LETTERS, '').slice(0, 16);
+    nat.value = drafts[sel];
+    drawFront(sel);
+  });
+
+  function submit() {
+    if (sel < 0 || !drafts[sel]) return;
+    const i = sel;
+    const ok = norm(drafts[i]) === words[i];
+    const b = back(i);
+    b.className = 'face back ' + (ok ? 'good' : 'bad');
+    b.innerHTML = (ok ? TICK : CROSS) + '<span></span>';
+    b.querySelector('span').textContent = cap(words[i]);
+    fit(b.querySelector('span'), words[i], 21, 16, 13);
+    slots[i].classList.remove('sel');
+    slots[i].classList.add('open', 'done');
+    answered.add(i);
+    sel = -1; nat.value = '';
+    if (answered.size === n) {
+      phase = 'done';
+      hintEl.textContent = '';
+      againBtn.classList.remove('hidden');
+    } else {
+      // jump to the next card that has no answer yet
+      const next = slots.findIndex((_, k) => !answered.has(k));
+      select(next);
+    }
+  }
+
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    if (phase === 'recall') { e.preventDefault(); submit(); }
+    else if (phase === 'done') { e.preventDefault(); startRound(); }
+  });
+
+  fill();
+  againBtn.addEventListener('click', startRound);
+  document.getElementById('start').addEventListener('click', () => {
+    const have = pool().length;
+    const brandNew = changeN > 0 && document.querySelector('input[name=cmode]:checked').value === 'new';
+    const need = n + (brandNew ? changeN : 0);
+    if (have < need) {
+      warnEl.textContent = 'Not enough words: you need at least ' + need + (brandNew ? ' (cards plus new words)' : '') + ' but have ' + have + '. Add more words, or use fewer cards.';
+      return;
+    }
+    warnEl.textContent = '';
+    setupEl.classList.add('hidden');
+    gameEl.classList.remove('hidden');
+    menuBtn.classList.remove('hidden');
+    startRound();
+  });
+  menuBtn.addEventListener('click', () => {
+    phase = 'off'; nat.blur();
+    gameEl.classList.add('hidden');
+    menuBtn.classList.add('hidden');
+    setupEl.classList.remove('hidden');
+  });
+</script>
+</body>
+</html>
